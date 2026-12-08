@@ -1,5 +1,4 @@
-// Vercel Bundler-க்கு axios மற்றும் cheerio தொகுப்புகளை அடையாளம் காட்ட இவை அவசியம்
-require('axios');
+const axios = require('axios');
 require('cheerio');
 
 const TelegramBot = require('node-telegram-bot-api');
@@ -27,7 +26,7 @@ module.exports = async function handler(req, res) {
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
-          `👋 Hello ${username}!\n\nSend me any public Instagram **Photo, Carousel, or Reels** link to download.`
+          `👋 Hello ${username}!\n\nSend me any public Instagram Photo, Carousel, or Reels link to download.`
         );
         return res.status(200).end();
       }
@@ -38,34 +37,50 @@ module.exports = async function handler(req, res) {
         return res.status(200).end();
       }
 
+      // URL-ல் உள்ள ?igsh=... அல்லது ?bqrl=... போன்ற தேவையற்ற பகுதிகளை நீக்குதல்
+      const cleanUrl = text.split('?')[0];
+
       await bot.sendChatAction(chatId, 'typing');
       await bot.sendMessage(chatId, '⏳ Fetching media...');
 
       try {
-        // நேரடியாக snapsave மூலம் இணைப்பை எடுத்தல்
-        const result = await snapsave(text);
+        const result = await snapsave(cleanUrl);
         const mediaList = result?.data;
 
         if (!result?.status || !Array.isArray(mediaList) || mediaList.length === 0) {
-          await bot.sendMessage(chatId, '❌ Could not retrieve media. Make sure the account is public.');
+          const reason = result?.msg ? `\n(${result.msg})` : '';
+          await bot.sendMessage(chatId, `❌ Could not retrieve media. Make sure the account is public.${reason}`);
           return res.status(200).end();
         }
 
         // 1. ஒரே ஒரு Image அல்லது Video மட்டும் இருந்தால்
         if (mediaList.length === 1) {
           const mediaUrl = mediaList[0].url;
-          const isVideo = mediaUrl.includes('.mp4');
+          const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
 
-          if (isVideo) {
-            await bot.sendChatAction(chatId, 'upload_video');
-            await bot.sendVideo(chatId, mediaUrl, {
-              caption: '✅ Downloaded via InstaMediaFetch'
-            });
-          } else {
-            await bot.sendChatAction(chatId, 'upload_photo');
-            await bot.sendPhoto(chatId, mediaUrl, {
-              caption: '✅ Downloaded via InstaMediaFetch'
-            });
+          try {
+            if (isReelOrVideo) {
+              await bot.sendChatAction(chatId, 'upload_video');
+              await bot.sendVideo(chatId, mediaUrl, {
+                caption: '✅ Downloaded via InstaMediaFetch'
+              });
+            } else {
+              await bot.sendChatAction(chatId, 'upload_photo');
+              await bot.sendPhoto(chatId, mediaUrl, {
+                caption: '✅ Downloaded via InstaMediaFetch'
+              });
+            }
+          } catch (telegramSendErr) {
+            // Telegram-ஆல் நேரடி URL-ஐ எடுக்க முடியாவிட்டால், சர்வர் வழியாக Buffer-ஆக அனுப்புதல்
+            const fileRes = await axios.get(mediaUrl, { responseType: 'arraybuffer' });
+            const buffer = Buffer.from(fileRes.data);
+            const contentType = fileRes.headers['content-type'] || '';
+
+            if (contentType.includes('video') || isReelOrVideo) {
+              await bot.sendVideo(chatId, buffer, { caption: '✅ Downloaded via InstaMediaFetch' }, { filename: 'video.mp4', contentType: 'video/mp4' });
+            } else {
+              await bot.sendPhoto(chatId, buffer, { caption: '✅ Downloaded via InstaMediaFetch' }, { filename: 'image.jpg', contentType: 'image/jpeg' });
+            }
           }
         } 
         // 2. Carousel Post (ஒன்றுக்கு மேற்பட்ட Images/Videos) இருந்தால்
@@ -84,7 +99,7 @@ module.exports = async function handler(req, res) {
 
       } catch (err) {
         console.error('Error during download:', err.message);
-        await bot.sendMessage(chatId, '⚠️ An error occurred while processing your request.');
+        await bot.sendMessage(chatId, `⚠️ Error: ${err.message}`);
       }
     }
 
