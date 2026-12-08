@@ -9,7 +9,6 @@ const token = process.env.BOT_TOKEN;
 const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
-const DEPLOY_URL = 'https://instamediafetch.vercel.app';
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -28,8 +27,8 @@ module.exports = async function handler(req, res) {
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
-          `👋 Hello ${username}!\n\nSend me any public Instagram <b>Photo, Carousel, or Reels</b> link to download.\n\n🌐 Live Server: ${DEPLOY_URL}`,
-          { parse_mode: 'HTML', disable_web_page_preview: true }
+          `👋 Hello ${username}!\n\nSend me any public Instagram <b>Photo, Carousel, or Reels</b> link to download.`,
+          { parse_mode: 'HTML' }
         );
         return res.status(200).end();
       }
