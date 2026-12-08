@@ -78,15 +78,29 @@ module.exports = async function handler(req, res) {
           }
         } 
         else {
-          const mediaGroup = mediaList.slice(0, 10).map((item) => {
-            const isVideo = item.url.includes('.mp4');
-            return {
-              type: isVideo ? 'video' : 'photo',
-              media: item.url
-            };
-          });
+          const itemsToSend = mediaList.slice(0, 10);
+          await bot.sendChatAction(chatId, 'upload_photo');
 
-          await bot.sendMediaGroup(chatId, mediaGroup);
+          try {
+            const mediaGroup = itemsToSend.map((item) => ({
+              type: item.url.includes('.mp4') ? 'video' : 'photo',
+              media: item.url
+            }));
+            await bot.sendMediaGroup(chatId, mediaGroup);
+          } catch (groupErr) {
+            const bufferMediaGroup = await Promise.all(
+              itemsToSend.map(async (item) => {
+                const fileRes = await axios.get(item.url, { responseType: 'arraybuffer' });
+                const contentType = fileRes.headers['content-type'] || '';
+                const isVideo = contentType.includes('video') || item.url.includes('.mp4');
+                return {
+                  type: isVideo ? 'video' : 'photo',
+                  media: Buffer.from(fileRes.data)
+                };
+              })
+            );
+            await bot.sendMediaGroup(chatId, bufferMediaGroup);
+          }
         }
 
         await bot.sendMessage(
