@@ -8,6 +8,10 @@ require('dotenv').config();
 const token = process.env.BOT_TOKEN;
 const bot = new TelegramBot(token);
 
+const GITHUB_URL = 'https://github.com/JeenanthR';
+const DEPLOY_URL = 'https://instamediafetch.vercel.app';
+const FOOTER_CAPTION = `✅ <b>Downloaded via InstaMediaFetch</b>\n👨‍💻 Dev: <a href="${GITHUB_URL}">GitHub</a> | 🌐 <a href="${DEPLOY_URL}">Project Link</a>`;
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(200).send('InstaMediaFetch Bot is Active!');
@@ -22,22 +26,20 @@ module.exports = async function handler(req, res) {
       const user = update.message.from;
       const username = user.username ? `@${user.username}` : user.first_name;
 
-      // வரவேற்புச் செய்தி
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
-          `👋 Hello ${username}!\n\nSend me any public Instagram Photo, Carousel, or Reels link to download.`
+          `👋 Hello ${username}!\n\nSend me any public Instagram <b>Photo, Carousel, or Reels</b> link to download.\n\n━━━━━━━━━━━━━━━━━━\n👨‍💻 Developed by <a href="${GITHUB_URL}">JeenanthR</a>\n🌐 Live Server: <a href="${DEPLOY_URL}">instamediafetch.vercel.app</a>`,
+          { parse_mode: 'HTML', disable_web_page_preview: true }
         );
         return res.status(200).end();
       }
 
-      // Instagram URL சரிபார்ப்பு
       if (!text.startsWith('http') || !text.includes('instagram.com')) {
         await bot.sendMessage(chatId, '⚠️ Please send a valid Instagram Post or Reels URL.');
         return res.status(200).end();
       }
 
-      // URL-ல் உள்ள ?igsh=... அல்லது ?bqrl=... போன்ற தேவையற்ற பகுதிகளை நீக்குதல்
       const cleanUrl = text.split('?')[0];
 
       await bot.sendChatAction(chatId, 'typing');
@@ -53,7 +55,6 @@ module.exports = async function handler(req, res) {
           return res.status(200).end();
         }
 
-        // 1. ஒரே ஒரு Image அல்லது Video மட்டும் இருந்தால்
         if (mediaList.length === 1) {
           const mediaUrl = mediaList[0].url;
           const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
@@ -62,35 +63,46 @@ module.exports = async function handler(req, res) {
             if (isReelOrVideo) {
               await bot.sendChatAction(chatId, 'upload_video');
               await bot.sendVideo(chatId, mediaUrl, {
-                caption: '✅ Downloaded via InstaMediaFetch'
+                caption: FOOTER_CAPTION,
+                parse_mode: 'HTML'
               });
             } else {
               await bot.sendChatAction(chatId, 'upload_photo');
               await bot.sendPhoto(chatId, mediaUrl, {
-                caption: '✅ Downloaded via InstaMediaFetch'
+                caption: FOOTER_CAPTION,
+                parse_mode: 'HTML'
               });
             }
           } catch (telegramSendErr) {
-            // Telegram-ஆல் நேரடி URL-ஐ எடுக்க முடியாவிட்டால், சர்வர் வழியாக Buffer-ஆக அனுப்புதல்
             const fileRes = await axios.get(mediaUrl, { responseType: 'arraybuffer' });
             const buffer = Buffer.from(fileRes.data);
             const contentType = fileRes.headers['content-type'] || '';
 
             if (contentType.includes('video') || isReelOrVideo) {
-              await bot.sendVideo(chatId, buffer, { caption: '✅ Downloaded via InstaMediaFetch' }, { filename: 'video.mp4', contentType: 'video/mp4' });
+              await bot.sendVideo(
+                chatId,
+                buffer,
+                { caption: FOOTER_CAPTION, parse_mode: 'HTML' },
+                { filename: 'video.mp4', contentType: 'video/mp4' }
+              );
             } else {
-              await bot.sendPhoto(chatId, buffer, { caption: '✅ Downloaded via InstaMediaFetch' }, { filename: 'image.jpg', contentType: 'image/jpeg' });
+              await bot.sendPhoto(
+                chatId,
+                buffer,
+                { caption: FOOTER_CAPTION, parse_mode: 'HTML' },
+                { filename: 'image.jpg', contentType: 'image/jpeg' }
+              );
             }
           }
         } 
-        // 2. Carousel Post (ஒன்றுக்கு மேற்பட்ட Images/Videos) இருந்தால்
-        else {
+         else {
           const mediaGroup = mediaList.slice(0, 10).map((item, index) => {
             const isVideo = item.url.includes('.mp4');
             return {
               type: isVideo ? 'video' : 'photo',
               media: item.url,
-              caption: index === 0 ? '✅ Downloaded via InstaMediaFetch' : ''
+              caption: index === 0 ? FOOTER_CAPTION : '',
+              parse_mode: index === 0 ? 'HTML' : undefined
             };
           });
 
