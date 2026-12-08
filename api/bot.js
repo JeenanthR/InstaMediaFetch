@@ -1,3 +1,7 @@
+// Vercel Bundler-க்கு axios மற்றும் cheerio தொகுப்புகளை அடையாளம் காட்ட இவை அவசியம்
+require('axios');
+require('cheerio');
+
 const TelegramBot = require('node-telegram-bot-api');
 const snapsave = require('./snapsave');
 require('dotenv').config();
@@ -38,7 +42,7 @@ module.exports = async function handler(req, res) {
       await bot.sendMessage(chatId, '⏳ Fetching media...');
 
       try {
-        // நேரடியாக snapsave-downloader மூலம் இணைப்பை எடுத்தல்
+        // நேரடியாக snapsave மூலம் இணைப்பை எடுத்தல்
         const result = await snapsave(text);
         const mediaList = result?.data;
 
