@@ -1,5 +1,5 @@
 const TelegramBot = require('node-telegram-bot-api');
-const snapsave = require('../snapsave-downloader');
+const snapsave = require('./snapsave');
 require('dotenv').config();
 
 const token = process.env.BOT_TOKEN;
