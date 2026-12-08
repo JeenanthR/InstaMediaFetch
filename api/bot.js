@@ -8,9 +8,8 @@ require('dotenv').config();
 const token = process.env.BOT_TOKEN;
 const bot = new TelegramBot(token);
 
-const GITHUB_URL = 'https://github.com/JeenanthR';
+const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
 const DEPLOY_URL = 'https://instamediafetch.vercel.app';
-const FOOTER_CAPTION = `✅ <b>Downloaded via InstaMediaFetch</b>\n👨‍💻 Dev: <a href="${GITHUB_URL}">GitHub</a> | 🌐 <a href="${DEPLOY_URL}">Project Link</a>`;
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -29,7 +28,7 @@ module.exports = async function handler(req, res) {
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
-          `👋 Hello ${username}!\n\nSend me any public Instagram <b>Photo, Carousel, or Reels</b> link to download.\n\n━━━━━━━━━━━━━━━━━━\n👨‍💻 Developed by <a href="${GITHUB_URL}">JeenanthR</a>\n🌐 Live Server: <a href="${DEPLOY_URL}">instamediafetch.vercel.app</a>`,
+          `👋 Hello ${username}!\n\nSend me any public Instagram <b>Photo, Carousel, or Reels</b> link to download.\n\n🌐 Live Server: ${DEPLOY_URL}`,
           { parse_mode: 'HTML', disable_web_page_preview: true }
         );
         return res.status(200).end();
@@ -62,16 +61,10 @@ module.exports = async function handler(req, res) {
           try {
             if (isReelOrVideo) {
               await bot.sendChatAction(chatId, 'upload_video');
-              await bot.sendVideo(chatId, mediaUrl, {
-                caption: FOOTER_CAPTION,
-                parse_mode: 'HTML'
-              });
+              await bot.sendVideo(chatId, mediaUrl);
             } else {
               await bot.sendChatAction(chatId, 'upload_photo');
-              await bot.sendPhoto(chatId, mediaUrl, {
-                caption: FOOTER_CAPTION,
-                parse_mode: 'HTML'
-              });
+              await bot.sendPhoto(chatId, mediaUrl);
             }
           } catch (telegramSendErr) {
             const fileRes = await axios.get(mediaUrl, { responseType: 'arraybuffer' });
@@ -79,35 +72,28 @@ module.exports = async function handler(req, res) {
             const contentType = fileRes.headers['content-type'] || '';
 
             if (contentType.includes('video') || isReelOrVideo) {
-              await bot.sendVideo(
-                chatId,
-                buffer,
-                { caption: FOOTER_CAPTION, parse_mode: 'HTML' },
-                { filename: 'video.mp4', contentType: 'video/mp4' }
-              );
+              await bot.sendVideo(chatId, buffer, {}, { filename: 'video.mp4', contentType: 'video/mp4' });
             } else {
-              await bot.sendPhoto(
-                chatId,
-                buffer,
-                { caption: FOOTER_CAPTION, parse_mode: 'HTML' },
-                { filename: 'image.jpg', contentType: 'image/jpeg' }
-              );
+              await bot.sendPhoto(chatId, buffer, {}, { filename: 'image.jpg', contentType: 'image/jpeg' });
             }
           }
         } 
-         else {
-          const mediaGroup = mediaList.slice(0, 10).map((item, index) => {
+        else {
+          const mediaGroup = mediaList.slice(0, 10).map((item) => {
             const isVideo = item.url.includes('.mp4');
             return {
               type: isVideo ? 'video' : 'photo',
-              media: item.url,
-              caption: index === 0 ? FOOTER_CAPTION : '',
-              parse_mode: index === 0 ? 'HTML' : undefined
+              media: item.url
             };
           });
 
           await bot.sendMediaGroup(chatId, mediaGroup);
         }
+
+        await bot.sendMessage(
+          chatId,
+          `🌟 Give me a star on GitHub:\n${REPO_URL}`
+        );
 
       } catch (err) {
         console.error('Error during download:', err.message);
