@@ -10,6 +10,31 @@ const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
 
+// Duplicate இணைப்புகளை நீக்கும் Function
+function removeDuplicates(mediaList) {
+  const seen = new Set();
+  return mediaList.filter((item) => {
+    if (!item || !item.url) return false;
+    try {
+      // URL-ன் அடிப்படைப் பெயரை (Filename / Path) வைத்து Duplicate-ஐக் கண்டறிதல்
+      const parsedUrl = new URL(item.url);
+      // சில CDN இணைப்புகளில் token/url parameter-க்குள் உண்மையான இணைப்பு இருக்கும்
+      const innerUrl = parsedUrl.searchParams.get('url') || item.url;
+      const cleanPath = innerUrl.split('?')[0].split('/').pop();
+      const key = cleanPath || item.url.split('?')[0];
+
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    } catch (e) {
+      const clean = item.url.split('?')[0];
+      if (seen.has(clean)) return false;
+      seen.add(clean);
+      return true;
+    }
+  });
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(200).send('InstaMediaFetch Bot is Active!');
@@ -24,6 +49,7 @@ module.exports = async function handler(req, res) {
       const user = update.message.from;
       const username = user.username ? `@${user.username}` : user.first_name;
 
+      // வரவேற்புச் செய்தி
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
@@ -33,6 +59,7 @@ module.exports = async function handler(req, res) {
         return res.status(200).end();
       }
 
+      // Instagram URL சரிபார்ப்பு
       if (!text.startsWith('http') || !text.includes('instagram.com')) {
         await bot.sendMessage(chatId, '⚠️ Please send a valid Instagram Post or Reels URL.');
         return res.status(200).end();
@@ -45,14 +72,18 @@ module.exports = async function handler(req, res) {
 
       try {
         const result = await snapsave(cleanUrl);
-        const mediaList = result?.data;
+        const rawMediaList = result?.data;
 
-        if (!result?.status || !Array.isArray(mediaList) || mediaList.length === 0) {
+        if (!result?.status || !Array.isArray(rawMediaList) || rawMediaList.length === 0) {
           const reason = result?.msg ? `\n(${result.msg})` : '';
           await bot.sendMessage(chatId, `❌ Could not retrieve media. Make sure the account is public.${reason}`);
           return res.status(200).end();
         }
 
+        // Duplicate-களை நீக்குதல்
+        const mediaList = removeDuplicates(rawMediaList);
+
+        // 1. ஒரே ஒரு Image அல்லது Video மட்டும் இருந்தால்
         if (mediaList.length === 1) {
           const mediaUrl = mediaList[0].url;
           const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
@@ -77,6 +108,7 @@ module.exports = async function handler(req, res) {
             }
           }
         } 
+        // 2. Carousel Post (உண்மையிலேயே ஒன்றுக்கு மேற்பட்ட Images/Videos) இருந்தால்
         else {
           const itemsToSend = mediaList.slice(0, 10);
           await bot.sendChatAction(chatId, 'upload_photo');
@@ -103,6 +135,7 @@ module.exports = async function handler(req, res) {
           }
         }
 
+        // 3. GitHub Star Card
         await bot.sendMessage(
           chatId,
           `🌟 Give me a star on GitHub:\n${REPO_URL}`
