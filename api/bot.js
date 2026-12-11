@@ -10,38 +10,34 @@ const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
 
-// Snapsave தரும் ஒரே படத்தின் பல Resolutions (1080p, 720p) Duplicate-களை நீக்கும் Function
+// Collection-ல் உள்ள எல்லா படங்களையும் வைத்துக்கொண்டு, திரும்ப வரும் நகல்களை (Duplicates) மட்டும் நீக்குதல்
 function removeDuplicates(mediaList) {
-  if (!Array.isArray(mediaList) || mediaList.length <= 1) return mediaList;
+  if (!Array.isArray(mediaList)) return [];
 
-  // 1. Thumbnail அடிப்படையில் சரிபார்த்தல் (ஒரே படத்தின் வெவ்வேறு அளவுகளுக்கு ஒரே Thumbnail இருக்கும்)
-  const uniqueByThumb = [];
-  const seenThumbs = new Set();
+  const uniqueItems = [];
+  const seenKeys = new Set();
 
   for (const item of mediaList) {
     if (!item || !item.url) continue;
 
-    // Thumbnail இருந்தால் அதன் அடிப்படைப் பெயரைக் கொண்டு ஒப்பிடுதல்
-    if (item.thumbnail) {
-      const thumbKey = item.thumbnail.split('?')[0].split('/').pop();
-      if (seenThumbs.has(thumbKey)) continue;
-      seenThumbs.add(thumbKey);
+    // URL-க்குள் token/url parameter இருந்தால் அதையும், இல்லையென்றால் முழு URL-ஐயும் சரிபார்த்தல்
+    let key = item.url.trim();
+    try {
+      const parsed = new URL(key);
+      const innerUrl = parsed.searchParams.get('url') || parsed.searchParams.get('token');
+      if (innerUrl) {
+        key = innerUrl.split('?')[0];
+      }
+    } catch (e) {
+      // சாதாரண URL என்றால் அப்படியே வைத்துக்கொள்ளும்
     }
-    uniqueByThumb.push(item);
+
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    uniqueItems.push(item);
   }
 
-  // 2. URL Path அடிப்படையில் இரண்டாம் கட்டச் சரிபார்ப்பு
-  const finalUnique = [];
-  const seenUrls = new Set();
-
-  for (const item of uniqueByThumb) {
-    const cleanUrl = item.url.split('?')[0];
-    if (seenUrls.has(cleanUrl)) continue;
-    seenUrls.add(cleanUrl);
-    finalUnique.push(item);
-  }
-
-  return finalUnique;
+  return uniqueItems;
 }
 
 module.exports = async function handler(req, res) {
@@ -89,7 +85,7 @@ module.exports = async function handler(req, res) {
           return res.status(200).end();
         }
 
-        // Duplicate-களை நீக்குதல்
+        // Duplicate-களை மட்டும் நீக்கிவிட்டு, Collection-ன் அனைத்துப் படங்களையும் எடுத்தல்
         const mediaList = removeDuplicates(rawMediaList);
 
         // 1. ஒரே ஒரு Image அல்லது Video மட்டும் இருந்தால்
@@ -117,7 +113,7 @@ module.exports = async function handler(req, res) {
             }
           }
         } 
-        // 2. Carousel Post (ஒன்றுக்கு மேற்பட்ட Images/Videos) இருந்தால்
+        // 2. Carousel / Collection Post (பல Images/Videos) இருந்தால்
         else {
           const itemsToSend = mediaList.slice(0, 10);
           await bot.sendChatAction(chatId, 'upload_photo');
