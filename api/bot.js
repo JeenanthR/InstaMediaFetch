@@ -10,7 +10,6 @@ const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
 
-// Collection-ல் உள்ள எல்லா படங்களையும் வைத்துக்கொண்டு, திரும்ப வரும் நகல்களை (Duplicates) மட்டும் நீக்குதல்
 function removeDuplicates(mediaList) {
   if (!Array.isArray(mediaList)) return [];
 
@@ -20,7 +19,6 @@ function removeDuplicates(mediaList) {
   for (const item of mediaList) {
     if (!item || !item.url) continue;
 
-    // URL-க்குள் token/url parameter இருந்தால் அதையும், இல்லையென்றால் முழு URL-ஐயும் சரிபார்த்தல்
     let key = item.url.trim();
     try {
       const parsed = new URL(key);
@@ -29,7 +27,6 @@ function removeDuplicates(mediaList) {
         key = innerUrl.split('?')[0];
       }
     } catch (e) {
-      // சாதாரண URL என்றால் அப்படியே வைத்துக்கொள்ளும்
     }
 
     if (seenKeys.has(key)) continue;
@@ -54,7 +51,6 @@ module.exports = async function handler(req, res) {
       const user = update.message.from;
       const username = user.username ? `@${user.username}` : user.first_name;
 
-      // வரவேற்புச் செய்தி
       if (text.startsWith('/start') || text.startsWith('Hi') || text.includes('Hello')) {
         await bot.sendMessage(
           chatId,
@@ -64,7 +60,6 @@ module.exports = async function handler(req, res) {
         return res.status(200).end();
       }
 
-      // Instagram URL சரிபார்ப்பு
       if (!text.startsWith('http') || !text.includes('instagram.com')) {
         await bot.sendMessage(chatId, '⚠️ Please send a valid Instagram Post or Reels URL.');
         return res.status(200).end();
@@ -85,10 +80,8 @@ module.exports = async function handler(req, res) {
           return res.status(200).end();
         }
 
-        // Duplicate-களை மட்டும் நீக்கிவிட்டு, Collection-ன் அனைத்துப் படங்களையும் எடுத்தல்
         const mediaList = removeDuplicates(rawMediaList);
 
-        // 1. ஒரே ஒரு Image அல்லது Video மட்டும் இருந்தால்
         if (mediaList.length === 1) {
           const mediaUrl = mediaList[0].url;
           const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
@@ -113,7 +106,6 @@ module.exports = async function handler(req, res) {
             }
           }
         } 
-        // 2. Carousel / Collection Post (பல Images/Videos) இருந்தால்
         else {
           const itemsToSend = mediaList.slice(0, 10);
           await bot.sendChatAction(chatId, 'upload_photo');
@@ -140,7 +132,6 @@ module.exports = async function handler(req, res) {
           }
         }
 
-        // 3. GitHub Star Card
         await bot.sendMessage(
           chatId,
           `🌟 Give me a star on GitHub:\n${REPO_URL}`
