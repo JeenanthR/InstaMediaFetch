@@ -10,6 +10,24 @@ const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
 
+function cleanMediaUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let url = rawUrl.trim();
+
+  // Fix malformed snapsave URLs like "https://snapsave.app&dl=1"
+  if (url.startsWith('https://snapsave.app&')) {
+    return null; // Not a valid direct media URL, skip it
+  }
+
+  // Ensure URL is valid
+  try {
+    new URL(url);
+    return url;
+  } catch (e) {
+    return null;
+  }
+}
+
 function removeDuplicates(mediaList) {
   if (!Array.isArray(mediaList)) return [];
 
@@ -19,7 +37,10 @@ function removeDuplicates(mediaList) {
   for (const item of mediaList) {
     if (!item || !item.url) continue;
 
-    let key = item.url.trim();
+    const fixedUrl = cleanMediaUrl(item.url);
+    if (!fixedUrl) continue;
+
+    let key = fixedUrl;
     try {
       const parsed = new URL(key);
       const innerUrl = parsed.searchParams.get('url') || parsed.searchParams.get('token');
@@ -31,7 +52,7 @@ function removeDuplicates(mediaList) {
 
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
-    uniqueItems.push(item);
+    uniqueItems.push({ ...item, url: fixedUrl });
   }
 
   return uniqueItems;
@@ -82,6 +103,11 @@ module.exports = async function handler(req, res) {
 
         const mediaList = removeDuplicates(rawMediaList);
 
+        if (mediaList.length === 0) {
+          await bot.sendMessage(chatId, '❌ Could not extract a valid download link. SnapSave may have changed its format or blocked this post.');
+          return res.status(200).end();
+        }
+
         if (mediaList.length === 1) {
           const mediaUrl = mediaList[0].url;
           const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
@@ -105,8 +131,7 @@ module.exports = async function handler(req, res) {
               await bot.sendPhoto(chatId, buffer, {}, { filename: 'image.jpg', contentType: 'image/jpeg' });
             }
           }
-        } 
-        else {
+        } else {
           const itemsToSend = mediaList.slice(0, 10);
           await bot.sendChatAction(chatId, 'upload_photo');
 
