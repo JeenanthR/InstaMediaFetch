@@ -1,62 +1,12 @@
 const axios = require('axios');
-require('cheerio');
-
 const TelegramBot = require('node-telegram-bot-api');
-const snapsave = require('./snapsave');
+const fetchInstagramMedia = require('./instagram');
 require('dotenv').config();
 
 const token = process.env.BOT_TOKEN;
 const bot = new TelegramBot(token);
 
 const REPO_URL = 'https://github.com/JeenanthR/InstaMediaFetch';
-
-function cleanMediaUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return null;
-  let url = rawUrl.trim();
-
-  // Fix malformed snapsave URLs like "https://snapsave.app&dl=1"
-  if (url.startsWith('https://snapsave.app&')) {
-    return null; // Not a valid direct media URL, skip it
-  }
-
-  // Ensure URL is valid
-  try {
-    new URL(url);
-    return url;
-  } catch (e) {
-    return null;
-  }
-}
-
-function removeDuplicates(mediaList) {
-  if (!Array.isArray(mediaList)) return [];
-
-  const uniqueItems = [];
-  const seenKeys = new Set();
-
-  for (const item of mediaList) {
-    if (!item || !item.url) continue;
-
-    const fixedUrl = cleanMediaUrl(item.url);
-    if (!fixedUrl) continue;
-
-    let key = fixedUrl;
-    try {
-      const parsed = new URL(key);
-      const innerUrl = parsed.searchParams.get('url') || parsed.searchParams.get('token');
-      if (innerUrl) {
-        key = innerUrl.split('?')[0];
-      }
-    } catch (e) {
-    }
-
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    uniqueItems.push({ ...item, url: fixedUrl });
-  }
-
-  return uniqueItems;
-}
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -92,28 +42,20 @@ module.exports = async function handler(req, res) {
       await bot.sendMessage(chatId, '⏳ Fetching media...');
 
       try {
-        const result = await snapsave(cleanUrl);
-        const rawMediaList = result?.data;
+        const result = await fetchInstagramMedia(cleanUrl);
+        const mediaList = result?.data;
 
-        if (!result?.status || !Array.isArray(rawMediaList) || rawMediaList.length === 0) {
+        if (!result?.status || !Array.isArray(mediaList) || mediaList.length === 0) {
           const reason = result?.msg ? `\n(${result.msg})` : '';
           await bot.sendMessage(chatId, `❌ Could not retrieve media. Make sure the account is public.${reason}`);
           return res.status(200).end();
         }
 
-        const mediaList = removeDuplicates(rawMediaList);
-
-        if (mediaList.length === 0) {
-          await bot.sendMessage(chatId, '❌ Could not extract a valid download link. SnapSave may have changed its format or blocked this post.');
-          return res.status(200).end();
-        }
-
         if (mediaList.length === 1) {
-          const mediaUrl = mediaList[0].url;
-          const isReelOrVideo = cleanUrl.includes('/reel/') || cleanUrl.includes('/tv/') || mediaUrl.includes('.mp4');
+          const { url: mediaUrl, isVideo } = mediaList[0];
 
           try {
-            if (isReelOrVideo) {
+            if (isVideo) {
               await bot.sendChatAction(chatId, 'upload_video');
               await bot.sendVideo(chatId, mediaUrl);
             } else {
@@ -125,7 +67,7 @@ module.exports = async function handler(req, res) {
             const buffer = Buffer.from(fileRes.data);
             const contentType = fileRes.headers['content-type'] || '';
 
-            if (contentType.includes('video') || isReelOrVideo) {
+            if (contentType.includes('video') || isVideo) {
               await bot.sendVideo(chatId, buffer, {}, { filename: 'video.mp4', contentType: 'video/mp4' });
             } else {
               await bot.sendPhoto(chatId, buffer, {}, { filename: 'image.jpg', contentType: 'image/jpeg' });
@@ -137,7 +79,7 @@ module.exports = async function handler(req, res) {
 
           try {
             const mediaGroup = itemsToSend.map((item) => ({
-              type: item.url.includes('.mp4') ? 'video' : 'photo',
+              type: item.isVideo ? 'video' : 'photo',
               media: item.url
             }));
             await bot.sendMediaGroup(chatId, mediaGroup);
@@ -146,7 +88,7 @@ module.exports = async function handler(req, res) {
               itemsToSend.map(async (item) => {
                 const fileRes = await axios.get(item.url, { responseType: 'arraybuffer' });
                 const contentType = fileRes.headers['content-type'] || '';
-                const isVideo = contentType.includes('video') || item.url.includes('.mp4');
+                const isVideo = contentType.includes('video') || item.isVideo;
                 return {
                   type: isVideo ? 'video' : 'photo',
                   media: Buffer.from(fileRes.data)
@@ -161,7 +103,6 @@ module.exports = async function handler(req, res) {
           chatId,
           `🌟 Give me a star on GitHub:\n${REPO_URL}`
         );
-
       } catch (err) {
         console.error('Error during download:', err.message);
         await bot.sendMessage(chatId, `⚠️ Error: ${err.message}`);
